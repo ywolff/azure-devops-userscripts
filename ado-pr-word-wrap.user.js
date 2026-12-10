@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Azure DevOps – PR diff word wrap
 // @namespace    https://github.com/ywolff/azure-devops-userscripts
-// @version      2.3
-// @description  Soft-wraps long lines in Azure DevOps pull request diffs (“All Changes” view and single-file view). Toggle with Alt+Z (ignored while typing in a field).
+// @version      2.4
+// @description  Soft-wraps long lines in Azure DevOps pull request diffs (“All Changes” view and single-file view). Toggle with Alt+Z (ignored while typing in a field). Only active on pull request pages.
 // @author       ywolff
 // @license      MIT
 // @homepageURL  https://github.com/ywolff/azure-devops-userscripts
@@ -21,6 +21,10 @@
   const KEY = 'adoWordWrap';
   const CLS = 'ado-wrap-on';
   let enabled = localStorage.getItem(KEY) !== 'off';
+
+  // Azure DevOps is a single-page app: the URL changes without a page load, so this
+  // is checked each time rather than once.
+  const isPrPage = () => /\/pullrequest\/\d+/i.test(location.pathname);
 
   /* ---------- 1. "All Changes" view (HTML diff): CSS + row alignment ---------- */
 
@@ -47,6 +51,7 @@
   // In side-by-side mode each side is a separate table: give matching rows the
   // same height so left and right stay aligned once lines wrap.
   const align = () => {
+    if (!isPrPage()) return;
     document.querySelectorAll('.repos-summary-diff-splitter').forEach((sp) => {
       const b = sp.querySelectorAll('.repos-summary-diff-blocks');
       if (b.length !== 2) return;
@@ -63,7 +68,7 @@
 
   let pending = null;
   const scheduleAlign = () => {
-    if (pending) return;
+    if (pending || !isPrPage()) return;
     pending = requestAnimationFrame(() => { pending = null; align(); });
   };
 
@@ -81,7 +86,8 @@
     m.editor.onDidCreateEditor((ed) => {
       editors.add(ed);
       if (ed.onDidDispose) ed.onDidDispose(() => editors.delete(ed));
-      setTimeout(() => applyEditor(ed), 0);
+      // Leave Monaco editors elsewhere in Azure DevOps (file browser, pipeline YAML…) alone.
+      setTimeout(() => { if (isPrPage()) applyEditor(ed); }, 0);
     });
     return true;
   };
@@ -131,14 +137,32 @@
     return false;
   };
 
+  // Short message confirming the new state after Alt+Z.
+  let toast = null, toastTimer = null;
+  const showToast = (text) => {
+    if (!toast) {
+      toast = document.createElement('div');
+      toast.setAttribute('role', 'status');
+      toast.style.cssText = 'position:fixed;left:50%;bottom:32px;transform:translateX(-50%);z-index:2147483647;'
+        + 'padding:6px 14px;border-radius:4px;background:rgba(0,0,0,0.8);color:#fff;font:13px/1.4 "Segoe UI",sans-serif;'
+        + 'pointer-events:none;transition:opacity 0.2s;opacity:0;';
+      document.body.appendChild(toast);
+    }
+    toast.textContent = text;
+    toast.style.opacity = '1';
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { toast.style.opacity = '0'; }, 1200);
+  };
+
   // Alt+Z: toggle (same shortcut as VS Code), except while typing in a field.
   window.addEventListener('keydown', (e) => {
-    if (e.altKey && !e.ctrlKey && !e.metaKey && e.code === 'KeyZ' && !isTyping(e.target)) {
+    if (e.altKey && !e.ctrlKey && !e.metaKey && e.code === 'KeyZ' && isPrPage() && !isTyping(e.target)) {
       enabled = !enabled;
       localStorage.setItem(KEY, enabled ? 'on' : 'off');
       applyClass();
       align();
       editors.forEach(applyEditor);
+      showToast('Word wrap: ' + (enabled ? 'on' : 'off'));
       e.preventDefault();
     }
   }, true);
