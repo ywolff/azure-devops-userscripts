@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Azure DevOps – PR diff word wrap
 // @namespace    https://github.com/ywolff/azure-devops-userscripts
-// @version      2.4
-// @description  Soft-wraps long lines in Azure DevOps pull request diffs (“All Changes” view and single-file view). Toggle with Alt+Z (ignored while typing in a field). Only active on pull request pages.
+// @version      2.4.1
+// @description  Soft-wraps long lines in Azure DevOps pull request diffs (“All Changes” view and single-file view). Toggle with Alt+Z (ignored while typing in a field). Only active on pages that show diffs (pull requests, commits, branch comparisons).
 // @author       ywolff
 // @license      MIT
 // @homepageURL  https://github.com/ywolff/azure-devops-userscripts
@@ -22,9 +22,10 @@
   const CLS = 'ado-wrap-on';
   let enabled = localStorage.getItem(KEY) !== 'off';
 
-  // Azure DevOps is a single-page app: the URL changes without a page load, so this
-  // is checked each time rather than once.
-  const isPrPage = () => /\/pullrequest\/\d+/i.test(location.pathname);
+  // Pages that show diffs: pull requests, commits and branch comparisons (same diff
+  // component). Azure DevOps is a single-page app: the URL changes without a page load,
+  // so this is checked each time rather than once.
+  const isDiffPage = () => /\/(pullrequest\/\d+|commit\/[0-9a-f]{7,40}|branchcompare)/i.test(location.pathname);
 
   /* ---------- 1. "All Changes" view (HTML diff): CSS + row alignment ---------- */
 
@@ -51,7 +52,7 @@
   // In side-by-side mode each side is a separate table: give matching rows the
   // same height so left and right stay aligned once lines wrap.
   const align = () => {
-    if (!isPrPage()) return;
+    if (!isDiffPage()) return;
     document.querySelectorAll('.repos-summary-diff-splitter').forEach((sp) => {
       const b = sp.querySelectorAll('.repos-summary-diff-blocks');
       if (b.length !== 2) return;
@@ -68,7 +69,7 @@
 
   let pending = null;
   const scheduleAlign = () => {
-    if (pending || !isPrPage()) return;
+    if (pending || !isDiffPage()) return;
     pending = requestAnimationFrame(() => { pending = null; align(); });
   };
 
@@ -80,19 +81,40 @@
   const applyEditor = (ed) => {
     try { ed.updateOptions({ wordWrap: enabled ? 'on' : 'off', wrappingIndent: 'same' }); } catch (e) {}
   };
+  let hooked = false;
   const hookMonaco = () => {
+    if (hooked) return true;
     const m = window.monaco;
     if (!m || !m.editor || !m.editor.onDidCreateEditor) return false;
+    hooked = true;
     m.editor.onDidCreateEditor((ed) => {
       editors.add(ed);
       if (ed.onDidDispose) ed.onDidDispose(() => editors.delete(ed));
       // Leave Monaco editors elsewhere in Azure DevOps (file browser, pipeline YAML…) alone.
-      setTimeout(() => { if (isPrPage()) applyEditor(ed); }, 0);
+      setTimeout(() => { if (isDiffPage()) applyEditor(ed); }, 0);
     });
     return true;
   };
-  // Monaco is loaded on demand: wait for it to appear.
-  const monacoTimer = setInterval(() => { if (hookMonaco()) clearInterval(monacoTimer); }, 200);
+  // Monaco is loaded on demand. Hook it the moment Azure DevOps defines window.monaco:
+  // the first editor can be created right after, and polling alone could miss it.
+  if (!hookMonaco()) {
+    try {
+      let value;
+      Object.defineProperty(window, 'monaco', {
+        configurable: true,
+        enumerable: true,
+        get: () => value,
+        set: (v) => {
+          value = v;
+          // Turn back into a plain property, then hook.
+          Object.defineProperty(window, 'monaco', { configurable: true, enumerable: true, writable: true, value: v });
+          hookMonaco();
+        },
+      });
+    } catch (err) {}
+    // Fallback, if the property could not be intercepted.
+    const monacoTimer = setInterval(() => { if (hookMonaco()) clearInterval(monacoTimer); }, 200);
+  }
 
   /* ---------- Start ---------- */
 
@@ -156,7 +178,7 @@
 
   // Alt+Z: toggle (same shortcut as VS Code), except while typing in a field.
   window.addEventListener('keydown', (e) => {
-    if (e.altKey && !e.ctrlKey && !e.metaKey && e.code === 'KeyZ' && isPrPage() && !isTyping(e.target)) {
+    if (e.altKey && !e.ctrlKey && !e.metaKey && e.code === 'KeyZ' && isDiffPage() && !isTyping(e.target)) {
       enabled = !enabled;
       localStorage.setItem(KEY, enabled ? 'on' : 'off');
       applyClass();
