@@ -6,6 +6,7 @@ Small [Tampermonkey](https://www.tampermonkey.net/) userscripts that make review
 |---|---|---|---|
 | [PR diff word wrap](#pr-diff-word-wrap) | Wraps long lines in PR diffs, so you don't have to scroll horizontally. | [ado-pr-word-wrap.user.js](ado-pr-word-wrap.user.js) | [Install](https://raw.githubusercontent.com/ywolff/azure-devops-userscripts/main/ado-pr-word-wrap.user.js) |
 | [PR diff syntax highlighting](#pr-diff-syntax-highlighting) | Adds syntax highlighting to the "All Changes" view of PRs. | [ado-pr-syntax-highlight.user.js](ado-pr-syntax-highlight.user.js) | [Install](https://raw.githubusercontent.com/ywolff/azure-devops-userscripts/main/ado-pr-syntax-highlight.user.js) |
+| [PR commit navigation](#pr-commit-navigation) | Goes through a PR's commits one by one with **n** and **p**. | [ado-pr-commit-navigation.user.js](ado-pr-commit-navigation.user.js) | [Install](https://raw.githubusercontent.com/ywolff/azure-devops-userscripts/main/ado-pr-commit-navigation.user.js) |
 
 ## Installation
 
@@ -67,9 +68,17 @@ Open an issue or a pull request, so everyone benefits. To add one yourself:
 
 To highlight a file type with a language that's already loaded (for example `*.conf` files as INI), add it to `CONFIG.customPatterns` at the top of the script.
 
+## PR commit navigation
+
+Lets you go through a pull request's commits one by one with the keyboard.
+
+- Open a commit of the pull request, for example from its **Commits** tab. Press **n** for the next (newer) commit and **p** for the previous (older) one.
+- On these commit pages, **p** replaces the Azure DevOps "Projects and teams" default shortcut. It keeps working everywhere else, and **c** then **p** (Create pull request) still works. The new **n** and **p** shortcuts are also listed in the Azure DevOps keyboard shortcuts panel (**?**).
+- The script asks Azure DevOps which pull request the commit belongs to, based on the branch in the commit's URL, then reads the pull request's commits. It works from any commit link that includes its branch, which Azure DevOps links do.
+
 ## Confidentiality and security
 
-- **No network access.** The scripts make no network requests, call no API and send nothing anywhere. They only restyle what Azure DevOps already displays.
+- **No network access outside Azure DevOps.** The scripts send nothing anywhere. The only requests come from the PR commit navigation script, when you press **n** or **p** on a commit page: it reads the pull request's commits from the Azure DevOps API, read-only, with your browser session.
 - **Reviewable code.** Each script is a single readable file. You can review it before installing it, and review each change in this repository's history before installing an update (see [Updates](#updates)).
 - **Pinned dependencies.** The only code that isn't in the scripts is [Prism](https://prismjs.com) 1.30.0, which the syntax highlighting script loads from the official npm package, through jsDelivr. Each file is checked against a SHA-256 hash written in the script. Tampermonkey downloads them once, at install or update time, and refuses to run the script if their content doesn't match.
 
