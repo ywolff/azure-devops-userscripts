@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Azure DevOps – PR diff word wrap
 // @namespace    https://github.com/ywolff/azure-devops-userscripts
-// @version      2.4.1
-// @description  Soft-wraps long lines in Azure DevOps pull request diffs (“All Changes” view and single-file view). Toggle with Alt+Z (ignored while typing in a field). Only active on pages that show diffs (pull requests, commits, branch comparisons).
+// @version      2.4.2
+// @description  Soft-wraps long lines in Azure DevOps pull request diffs (“All Changes” view and single-file view) and repository files. Toggle with Alt+Z (ignored while typing in a field). Only active in Azure DevOps repositories.
 // @author       ywolff
 // @license      MIT
 // @homepageURL  https://github.com/ywolff/azure-devops-userscripts
@@ -22,10 +22,10 @@
   const CLS = 'ado-wrap-on';
   let enabled = localStorage.getItem(KEY) !== 'off';
 
-  // Pages that show diffs: pull requests, commits and branch comparisons (same diff
-  // component). Azure DevOps is a single-page app: the URL changes without a page load,
-  // so this is checked each time rather than once.
-  const isDiffPage = () => /\/(pullrequest\/\d+|commit\/[0-9a-f]{7,40}|branchcompare)/i.test(location.pathname);
+  // Repository pages (files, pull requests, commits, comparisons). Azure DevOps is a
+  // single-page app: the URL changes without a page load, so this is checked each time
+  // rather than once.
+  const isRepoPage = () => /\/_git\//i.test(location.pathname);
 
   /* ---------- 1. "All Changes" view (HTML diff): CSS + row alignment ---------- */
 
@@ -52,7 +52,7 @@
   // In side-by-side mode each side is a separate table: give matching rows the
   // same height so left and right stay aligned once lines wrap.
   const align = () => {
-    if (!isDiffPage()) return;
+    if (!isRepoPage()) return;
     document.querySelectorAll('.repos-summary-diff-splitter').forEach((sp) => {
       const b = sp.querySelectorAll('.repos-summary-diff-blocks');
       if (b.length !== 2) return;
@@ -69,7 +69,7 @@
 
   let pending = null;
   const scheduleAlign = () => {
-    if (pending || !isDiffPage()) return;
+    if (pending || !isRepoPage()) return;
     pending = requestAnimationFrame(() => { pending = null; align(); });
   };
 
@@ -90,8 +90,8 @@
     m.editor.onDidCreateEditor((ed) => {
       editors.add(ed);
       if (ed.onDidDispose) ed.onDidDispose(() => editors.delete(ed));
-      // Leave Monaco editors elsewhere in Azure DevOps (file browser, pipeline YAML…) alone.
-      setTimeout(() => { if (isDiffPage()) applyEditor(ed); }, 0);
+      // Leave Monaco editors outside repositories (pipeline YAML…) alone.
+      setTimeout(() => { if (isRepoPage()) applyEditor(ed); }, 0);
     });
     return true;
   };
@@ -178,7 +178,7 @@
 
   // Alt+Z: toggle (same shortcut as VS Code), except while typing in a field.
   window.addEventListener('keydown', (e) => {
-    if (e.altKey && !e.ctrlKey && !e.metaKey && e.code === 'KeyZ' && isDiffPage() && !isTyping(e.target)) {
+    if (e.altKey && !e.ctrlKey && !e.metaKey && e.code === 'KeyZ' && isRepoPage() && !isTyping(e.target)) {
       enabled = !enabled;
       localStorage.setItem(KEY, enabled ? 'on' : 'off');
       applyClass();

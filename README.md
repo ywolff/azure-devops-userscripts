@@ -28,7 +28,7 @@ If you edit a script directly in Tampermonkey, it stops being updated automatica
 
 Wraps long lines in PR diffs. This is especially useful for Markdown, where a whole paragraph is often on a single line.
 
-- Works in the "All Changes" view, inline or side-by-side (both sides stay aligned), and in the single-file view.
+- Works in the "All Changes" view, inline or side-by-side (both sides stay aligned), in the single-file view, and when viewing a file in the repository.
 - **Alt+Z** turns wrapping on or off, like in VS Code. The shortcut is ignored while you're typing in a text field, such as a comment box.
 
 ## PR diff syntax highlighting
